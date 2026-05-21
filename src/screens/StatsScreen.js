@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, SafeAreaView, StatusBar,
-  TouchableOpacity, ScrollView, Platform,
+  TouchableOpacity, ScrollView, Platform, Alert,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Colors, Radius, Shadow } from '../utils/constants';
@@ -76,9 +76,21 @@ export default function StatsScreen({ navigation }) {
       a.click();
       URL.revokeObjectURL(url);
     } else {
-      // Native: show summary (can integrate Share API later)
-      const { Alert } = require('react-native');
-      Alert.alert('数据导出', `共 ${totalTodos} 条待办，${totalCheckins} 条打卡记录\n数据已准备好`, [{ text: '确定' }]);
+      try {
+        const FileSystem = require('expo-file-system');
+        const Sharing = require('expo-sharing');
+        const filename = `fitness-data-${new Date().toISOString().slice(0, 10)}.json`;
+        const fileUri = FileSystem.documentDirectory + filename;
+        await FileSystem.writeAsStringAsync(fileUri, json, { encoding: FileSystem.EncodingType.UTF8 });
+        const canShare = await Sharing.isAvailableAsync();
+        if (canShare) {
+          await Sharing.shareAsync(fileUri, { mimeType: 'application/json', dialogTitle: '导出健身数据' });
+        } else {
+          Alert.alert('导出成功', `文件已保存至：${fileUri}`);
+        }
+      } catch (e) {
+        Alert.alert('导出失败', e.message);
+      }
     }
   };
 
@@ -88,7 +100,6 @@ export default function StatsScreen({ navigation }) {
         clearAllData().then(() => load());
       }
     } else {
-      const { Alert } = require('react-native');
       Alert.alert('清空数据', '确定要清空所有待办和打卡记录吗？此操作不可恢复！', [
         { text: '取消', style: 'cancel' },
         { text: '确认清空', style: 'destructive', onPress: async () => { await clearAllData(); load(); } },
@@ -98,7 +109,7 @@ export default function StatsScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={Colors.white} />
+      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
 
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
@@ -207,7 +218,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.bg },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 16, paddingVertical: 12,
+    paddingHorizontal: 16, paddingTop: (StatusBar.currentHeight ?? 0) + 12, paddingBottom: 12,
     backgroundColor: Colors.white, borderBottomWidth: 1, borderBottomColor: Colors.border,
   },
   backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },

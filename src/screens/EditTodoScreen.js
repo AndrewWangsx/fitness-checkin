@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  SafeAreaView, StatusBar, ScrollView, Modal,
+  SafeAreaView, StatusBar, ScrollView, Modal, Alert,
 } from 'react-native';
 import { Colors, Radius, Shadow } from '../utils/constants';
 import { addTodo, updateTodo, addPlan, todayStr, formatDate, loadFitnessTypes, saveFitnessTypes } from '../store/storage';
@@ -112,6 +112,10 @@ export default function EditTodoScreen({ navigation, route }) {
   const handleSave = async () => {
     const trimmed = content.trim();
     if (!trimmed) return;
+    if (repeat === 'weekly' && weekDays.length === 0) {
+      Alert.alert('提示', '每周计划至少需要选择一天');
+      return;
+    }
     if (repeat !== 'none') {
       await addPlan({ content: trimmed, type, plannedTime, repeat, weekDays: repeat === 'weekly' ? weekDays : [], monthDay: repeat === 'monthly' ? monthDay : null });
     } else if (isEdit) {
@@ -150,7 +154,7 @@ export default function EditTodoScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={Colors.white} />
+      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
 
       <View style={styles.titleBar}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
@@ -365,8 +369,9 @@ export default function EditTodoScreen({ navigation, route }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.white },
   titleBar: {
-    height: 54, flexDirection: 'row', alignItems: 'center',
+    minHeight: 54, flexDirection: 'row', alignItems: 'center',
     justifyContent: 'space-between', paddingHorizontal: 16,
+    paddingTop: StatusBar.currentHeight ?? 0,
     borderBottomWidth: 1, borderBottomColor: Colors.border,
   },
   backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },

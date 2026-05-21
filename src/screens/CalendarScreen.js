@@ -8,7 +8,7 @@ import { Colors, Radius, Shadow } from '../utils/constants';
 import { getTypeColor } from '../utils/typeColors';
 import {
   loadCheckins, checkin, getTodosByDate, updateTodo,
-  getMonthStats, formatDate, loadFitnessTypes,
+  getMonthStats, formatDate, loadFitnessTypes, dayDiff,
 } from '../store/storage';
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
@@ -86,13 +86,12 @@ export default function CalendarScreen({ navigation }) {
   };
 
   const confirmCheckin = async () => {
-    const today = formatDate(new Date());
-    const diff = (new Date(today) - new Date(modalDate)) / 86400000;
-    if (modalDate !== today && !(diff > 0 && diff <= 7)) {
+    const diff = dayDiff(modalDate);
+    if (diff < 0 || diff > 7) {
       Alert.alert('提示', '只能对今日或近7天未打卡日期进行打卡');
       return;
     }
-    await checkin(modalDate, note, modalDate !== today);
+    await checkin(modalDate, note, diff > 0);
     await Promise.all(modalTodos.filter(t => !t.completed).map(t => updateTodo(t.id, { completed: true })));
     setNoteVisible(false);
     setNote('');
@@ -102,8 +101,8 @@ export default function CalendarScreen({ navigation }) {
 
   const cells = buildCalendarDays(year, month);
   const today = formatDate(new Date());
-  const modalDiff = modalDate ? (new Date(today) - new Date(modalDate)) / 86400000 : -1;
-  const canCheckin = modalDate && !checkins[modalDate] && (modalDate === today || (modalDiff > 0 && modalDiff <= 7));
+  const modalDiff = modalDate ? dayDiff(modalDate) : -1;
+  const canCheckin = modalDate && !checkins[modalDate] && modalDiff >= 0 && modalDiff <= 7;
 
   const renderDay = (day, idx) => {
     if (!day) return <View key={`e-${idx}`} style={styles.dayCell} />;
@@ -145,7 +144,7 @@ export default function CalendarScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={Colors.white} />
+      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
 
       {/* Header */}
       <View style={styles.header}>
@@ -309,7 +308,8 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.bg },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 16, paddingVertical: 12, backgroundColor: Colors.white,
+    paddingHorizontal: 16, paddingTop: (StatusBar.currentHeight ?? 0) + 12, paddingBottom: 12,
+    backgroundColor: Colors.white,
     borderBottomWidth: 1, borderBottomColor: Colors.border,
   },
   backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },

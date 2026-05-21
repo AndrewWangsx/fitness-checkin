@@ -14,6 +14,8 @@ const TYPE_COLOR_POOL = [
 ];
 
 export function getTypeColor(type, allTypes) {
-  const idx = allTypes.indexOf(type);
-  return TYPE_COLOR_POOL[Math.max(idx, 0) % TYPE_COLOR_POOL.length];
+  const list = allTypes && allTypes.length > 0 ? allTypes : DEFAULT_FITNESS_TYPES;
+  const idx = list.indexOf(type);
+  const safeIdx = idx >= 0 ? idx : list.length % TYPE_COLOR_POOL.length;
+  return TYPE_COLOR_POOL[safeIdx % TYPE_COLOR_POOL.length];
 }

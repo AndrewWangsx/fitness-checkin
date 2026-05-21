@@ -1,8 +1,8 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import {
   View, Text, StyleSheet, SafeAreaView, StatusBar,
   TouchableOpacity, ScrollView, Animated, Platform,
-  Modal,
+  Modal, Vibration, Dimensions,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Colors, Radius, Shadow } from '../utils/constants';
@@ -12,6 +12,57 @@ import {
   loadCheckins, saveCheckins, getTodosByDate, deleteTodos,
   getMonthStats, todayStr, formatDate, loadPlans, loadFitnessTypes,
 } from '../store/storage';
+
+const { width: SW, height: SH } = Dimensions.get('window');
+
+const CONFETTI_COLORS = ['#4CAF50', '#FFB300', '#E91E63', '#1E88E5', '#8E24AA', '#F57C00', '#00897B'];
+const CONFETTI_COUNT = 28;
+
+function ConfettiPiece({ anim, color, startX, size, rotation, midX, endX }) {
+  const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [-20, SH * 0.75] });
+  const translateX = anim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, midX, endX] });
+  const opacity = anim.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 1, 0] });
+  const rotate = anim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${rotation}deg`] });
+  return (
+    <Animated.View style={{
+      position: 'absolute', top: 0, left: startX,
+      width: size, height: size * 0.5, borderRadius: 2,
+      backgroundColor: color,
+      transform: [{ translateY }, { translateX }, { rotate }],
+      opacity,
+    }} />
+  );
+}
+
+function ConfettiOverlay({ visible, onDone }) {
+  const pieces = useRef(
+    Array.from({ length: CONFETTI_COUNT }, (_, i) => ({
+      anim: new Animated.Value(0),
+      color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+      startX: (SW / CONFETTI_COUNT) * i + Math.random() * (SW / CONFETTI_COUNT),
+      size: 8 + Math.random() * 8,
+      rotation: 180 + Math.random() * 540,
+      midX: (Math.random() - 0.5) * 80,
+      endX: (Math.random() - 0.5) * 120,
+    }))
+  ).current;
+
+  const runAnim = useCallback(() => {
+    pieces.forEach(p => p.anim.setValue(0));
+    Animated.stagger(18, pieces.map(p =>
+      Animated.timing(p.anim, { toValue: 1, duration: 1400 + Math.random() * 400, useNativeDriver: true })
+    )).start(() => onDone());
+  }, []);
+
+  useEffect(() => { if (visible) runAnim(); }, [visible]);
+
+  if (!visible) return null;
+  return (
+    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, pointerEvents: 'none' }}>
+      {pieces.map((p, i) => <ConfettiPiece key={i} {...p} />)}
+    </View>
+  );
+}
 
 function WeekStrip({ checkins }) {
   const days = Array.from({ length: 7 }, (_, i) => {
@@ -57,6 +108,7 @@ export default function CheckinScreen({ navigation }) {
   const [checkins, setCheckins] = useState({});
   const [stats, setStats] = useState({ daysInMonth: 30, checkedDays: 0, consecutive: 0 });
   const [done, setDone] = useState(false);
+  const [showConfetti, setShowConfetti] = useState(false);
   const [editVisible, setEditVisible] = useState(false);
   const [editPlans, setEditPlans] = useState([]);
   const [editTodos, setEditTodos] = useState([]);
@@ -89,8 +141,10 @@ export default function CheckinScreen({ navigation }) {
       Animated.spring(scaleAnim, { toValue: 0.92, useNativeDriver: true, speed: 30 }),
       Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true, speed: 20 }),
     ]).start();
+    if (Platform.OS !== 'web') Vibration.vibrate([0, 80, 60, 120]);
     await doQuickCheckin();
     setDone(true);
+    setShowConfetti(true);
     load();
   };
 
@@ -206,7 +260,7 @@ export default function CheckinScreen({ navigation }) {
           </View>
           <View style={styles.heroStatSep} />
           <View style={styles.heroStatItem}>
-            <Text style={styles.heroStatValue}>{stats.daysInMonth - new Date().getDate() + 1}</Text>
+            <Text style={styles.heroStatValue}>{stats.daysInMonth - new Date().getDate()}</Text>
             <Text style={styles.heroStatLabel}>剩余天数</Text>
           </View>
         </View>
@@ -265,9 +319,12 @@ export default function CheckinScreen({ navigation }) {
           })}
 
           {items.length === 0 && (
-            <TouchableOpacity style={styles.emptyItems} onPress={openEdit}>
-              <Text style={styles.emptyItemsText}>点击「编辑」设置打卡内容</Text>
-            </TouchableOpacity>
+            <View style={styles.emptyItems}>
+              <Text style={styles.emptyItemsText}>还没有打卡内容</Text>
+              <TouchableOpacity style={styles.emptyItemsBtn} onPress={() => navigation.navigate('Plans')}>
+                <Text style={styles.emptyItemsBtnText}>去添加计划 →</Text>
+              </TouchableOpacity>
+            </View>
           )}
         </View>
 
@@ -287,8 +344,9 @@ export default function CheckinScreen({ navigation }) {
 
       </ScrollView>
 
-      {/* Edit Modal */}
-      <Modal visible={editVisible} transparent animationType="slide" onRequestClose={() => setEditVisible(false)}>
+      <ConfettiOverlay visible={showConfetti} onDone={() => setShowConfetti(false)} />
+
+      {/* Edit Modal */}      <Modal visible={editVisible} transparent animationType="slide" onRequestClose={() => setEditVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
             <View style={styles.modalHandle} />
@@ -388,8 +446,10 @@ const styles = StyleSheet.create({
   itemContentDone: { textDecorationLine: 'line-through', color: Colors.textGray },
   itemTime: { fontSize: 12, color: Colors.textGray, marginTop: 3 },
   itemCheck: { fontSize: 18, color: Colors.green, paddingRight: 14, fontWeight: '700' },
-  emptyItems: { paddingVertical: 20, alignItems: 'center' },
+  emptyItems: { paddingVertical: 24, alignItems: 'center', gap: 12 },
   emptyItemsText: { fontSize: 14, color: Colors.textGray },
+  emptyItemsBtn: { paddingHorizontal: 20, paddingVertical: 9, backgroundColor: Colors.green, borderRadius: Radius.full },
+  emptyItemsBtnText: { fontSize: 13, color: Colors.white, fontWeight: '700' },
 
   // Quick nav
   quickNav: { flexDirection: 'row', gap: 10 },

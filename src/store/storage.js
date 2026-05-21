@@ -9,6 +9,15 @@ const KEYS = {
   FITNESS_TYPES: 'fitness_types',
 };
 
+// Timezone-safe day difference: positive = dateStr is in the past relative to today
+export function dayDiff(dateStr) {
+  const today = new Date();
+  const target = new Date(dateStr + 'T00:00:00');
+  const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const targetMidnight = new Date(target.getFullYear(), target.getMonth(), target.getDate());
+  return Math.round((todayMidnight - targetMidnight) / 86400000);
+}
+
 // --- Todos ---
 
 export async function loadTodos() {
@@ -101,14 +110,17 @@ export async function updatePlan(id, updates) {
 }
 
 export async function deletePlan(id) {
-  const plans = await loadPlans();
+  const [plans, todos] = await Promise.all([loadPlans(), loadTodos()]);
   await savePlans(plans.filter(p => p.id !== id));
+  // Clear planId reference on todos generated from this plan
+  const updated = todos.map(t => t.planId === id ? { ...t, planId: null } : t);
+  await saveTodos(updated);
 }
 
 // Check if a plan should fire on a given date
 function planMatchesDate(plan, dateStr) {
-  const d = new Date(dateStr);
-  const dow = d.getDay(); // 0=Sun
+  const d = new Date(dateStr + 'T00:00:00');
+  const dow = d.getDay();
   const dom = d.getDate();
   if (plan.repeat === 'daily') return true;
   if (plan.repeat === 'weekly') return plan.weekDays.includes(dow);

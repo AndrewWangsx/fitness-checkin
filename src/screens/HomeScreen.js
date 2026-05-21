@@ -1,7 +1,7 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import {
   View, Text, FlatList, TouchableOpacity, StyleSheet,
-  Alert, StatusBar, SafeAreaView, ScrollView,
+  Alert, StatusBar, SafeAreaView, ScrollView, Animated,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Colors, Radius, Shadow } from '../utils/constants';
@@ -11,8 +11,6 @@ import {
   getMonthStats, todayStr, formatDate, generatePlanTodosForDate,
   loadFitnessTypes,
 } from '../store/storage';
-
-const ALL_TYPES = ['全部'];
 
 function getDateLabel(dateStr) {
   const today = todayStr();
@@ -27,6 +25,67 @@ function getDateLabel(dateStr) {
 function buildDateBar() {
   return Array.from({ length: 7 }, (_, i) =>
     formatDate(new Date(Date.now() + (i - 3) * 86400000))
+  );
+}
+
+function TodoCard({ item, selectMode, isSelected, onPress, onLongPress, onToggle, fitnessTypes }) {
+  const strikeAnim = useRef(new Animated.Value(item.completed ? 1 : 0)).current;
+  const tc = getTypeColor(item.type, fitnessTypes);
+
+  // Sync strikethrough when item.completed changes from outside (e.g. after load())
+  useEffect(() => {
+    strikeAnim.setValue(item.completed ? 1 : 0);
+  }, [item.completed]);
+
+  const handleToggle = () => {
+    const toValue = item.completed ? 0 : 1;
+    Animated.timing(strikeAnim, { toValue, duration: 220, useNativeDriver: false }).start();
+    onToggle(item);
+  };
+
+  return (
+    <TouchableOpacity
+      style={[styles.todoCard, isSelected && styles.todoCardSelected]}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      activeOpacity={0.75}
+    >
+      {selectMode && (
+        <View style={[styles.checkbox, isSelected && styles.checkboxChecked]}>
+          {isSelected && <Text style={styles.checkmarkSm}>✓</Text>}
+        </View>
+      )}
+      <View style={[styles.accentBar, { backgroundColor: tc.text }]} />
+      <View style={styles.todoBody}>
+        <View style={styles.todoTop}>
+          <View style={[styles.typeTag, { backgroundColor: tc.bg }]}>
+            <Text style={[styles.typeText, { color: tc.text }]}>{item.type}</Text>
+          </View>
+          {item.planId && (
+            <View style={styles.repeatBadge}>
+              <Text style={styles.repeatBadgeText}>循环</Text>
+            </View>
+          )}
+        </View>
+        <View>
+          <Text style={[styles.todoText, item.completed && styles.todoTextDone]} numberOfLines={2}>
+            {item.content}
+          </Text>
+          <Animated.View style={[styles.strikeBar, {
+            width: strikeAnim.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
+            backgroundColor: tc.text,
+          }]} />
+        </View>
+        <Text style={styles.timeText}>⏰ {item.plannedTime}</Text>
+      </View>
+      {!selectMode && (
+        <TouchableOpacity onPress={handleToggle} style={styles.checkBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <View style={[styles.circle, item.completed && styles.circleDone]}>
+            {item.completed && <Text style={styles.checkmark}>✓</Text>}
+          </View>
+        </TouchableOpacity>
+      )}
+    </TouchableOpacity>
   );
 }
 
@@ -82,58 +141,26 @@ export default function HomeScreen({ navigation }) {
   const filteredTodos = typeFilter === '全部' ? todos : todos.filter(t => t.type === typeFilter);
   const incomplete = filteredTodos.filter(t => !t.completed);
   const complete = filteredTodos.filter(t => t.completed);
-  const completionRate = todos.length > 0 ? Math.round(todos.filter(t => t.completed).length / todos.length * 100) : 0;
+  const completionRate = filteredTodos.length > 0 ? Math.round(complete.length / filteredTodos.length * 100) : 0;
 
   const renderTodo = ({ item }) => {
     const isSelected = selected.includes(item.id);
-    const tc = getTypeColor(item.type, fitnessTypes);
     return (
-      <TouchableOpacity
-        style={[styles.todoCard, isSelected && styles.todoCardSelected]}
+      <TodoCard
+        item={item}
+        selectMode={selectMode}
+        isSelected={isSelected}
+        fitnessTypes={fitnessTypes}
         onPress={() => selectMode ? toggleSelect(item.id) : navigation.navigate('EditTodo', { todo: item })}
         onLongPress={() => handleLongPress(item)}
-        activeOpacity={0.75}
-      >
-        {selectMode && (
-          <View style={[styles.checkbox, isSelected && styles.checkboxChecked]}>
-            {isSelected && <Text style={styles.checkmarkSm}>✓</Text>}
-          </View>
-        )}
-
-        {/* Left accent bar */}
-        <View style={[styles.accentBar, { backgroundColor: tc.text }]} />
-
-        <View style={styles.todoBody}>
-          <View style={styles.todoTop}>
-            <View style={[styles.typeTag, { backgroundColor: tc.bg }]}>
-              <Text style={[styles.typeText, { color: tc.text }]}>{item.type}</Text>
-            </View>
-            {item.planId && (
-              <View style={styles.repeatBadge}>
-                <Text style={styles.repeatBadgeText}>循环</Text>
-              </View>
-            )}
-          </View>
-          <Text style={[styles.todoText, item.completed && styles.todoTextDone]} numberOfLines={2}>
-            {item.content}
-          </Text>
-          <Text style={styles.timeText}>{item.plannedTime}</Text>
-        </View>
-
-        {!selectMode && (
-          <TouchableOpacity onPress={() => toggleComplete(item)} style={styles.checkBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <View style={[styles.circle, item.completed && styles.circleDone]}>
-              {item.completed && <Text style={styles.checkmark}>✓</Text>}
-            </View>
-          </TouchableOpacity>
-        )}
-      </TouchableOpacity>
+        onToggle={toggleComplete}
+      />
     );
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={Colors.white} />
+      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
 
       {/* Header */}
       <View style={styles.header}>
@@ -183,13 +210,14 @@ export default function HomeScreen({ navigation }) {
         {dateBar.map(d => {
           const isActive = d === currentDate;
           const isToday = d === todayStr();
+          const isPast = d < todayStr();
           return (
             <TouchableOpacity key={d}
-              style={[styles.dateChip, isActive && styles.dateChipActive]}
+              style={[styles.dateChip, isActive && styles.dateChipActive, isPast && !isActive && styles.dateChipPast]}
               onPress={() => { setCurrentDate(d); setTypeFilter('全部'); cancelSelect(); }}
               activeOpacity={0.7}
             >
-              <Text style={[styles.dateChipLabel, isActive && styles.dateChipLabelActive]}>
+              <Text style={[styles.dateChipLabel, isActive && styles.dateChipLabelActive, isPast && !isActive && styles.dateChipLabelPast]}>
                 {getDateLabel(d)}
               </Text>
               {isToday && <View style={[styles.todayDot, isActive && styles.todayDotActive]} />}
@@ -276,7 +304,7 @@ const styles = StyleSheet.create({
   // Header
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, paddingTop: 12, paddingBottom: 14,
+    paddingHorizontal: 20, paddingTop: (StatusBar.currentHeight ?? 0) + 12, paddingBottom: 14,
     backgroundColor: Colors.white,
   },
   headerSub: { fontSize: 12, color: Colors.textGray, marginBottom: 2 },
@@ -305,8 +333,10 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.bg, alignItems: 'center',
   },
   dateChipActive: { backgroundColor: Colors.green },
+  dateChipPast: { backgroundColor: 'transparent' },
   dateChipLabel: { fontSize: 13, color: Colors.textMid, fontWeight: '500' },
   dateChipLabelActive: { color: Colors.white, fontWeight: '700' },
+  dateChipLabelPast: { color: Colors.textLight, fontWeight: '400' },
   todayDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: Colors.green, marginTop: 2 },
   todayDotActive: { backgroundColor: Colors.white },
 
@@ -337,7 +367,8 @@ const styles = StyleSheet.create({
   repeatBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: Radius.sm, backgroundColor: Colors.yellowLight },
   repeatBadgeText: { fontSize: 10, color: Colors.yellow, fontWeight: '600' },
   todoText: { fontSize: 15, color: Colors.textDark, fontWeight: '500', lineHeight: 20 },
-  todoTextDone: { color: Colors.textLight, textDecorationLine: 'line-through' },
+  todoTextDone: { color: Colors.textLight },
+  strikeBar: { height: 1.5, borderRadius: 1, marginTop: -10, marginBottom: 8 },
   timeText: { fontSize: 12, color: Colors.textGray, marginTop: 4 },
   checkBtn: { paddingRight: 14 },
   circle: {

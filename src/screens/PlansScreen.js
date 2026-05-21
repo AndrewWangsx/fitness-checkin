@@ -4,8 +4,9 @@ import {
   TouchableOpacity, FlatList, Alert, Switch,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { Colors, Radius, Shadow, TYPE_COLORS } from '../utils/constants';
-import { loadPlans, updatePlan, deletePlan } from '../store/storage';
+import { Colors, Radius, Shadow } from '../utils/constants';
+import { getTypeColor } from '../utils/typeColors';
+import { loadPlans, updatePlan, deletePlan, loadFitnessTypes } from '../store/storage';
 
 const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'];
 
@@ -27,8 +28,13 @@ const REPEAT_COLORS = {
 
 export default function PlansScreen({ navigation }) {
   const [plans, setPlans] = useState([]);
+  const [fitnessTypes, setFitnessTypes] = useState([]);
 
-  const load = useCallback(async () => setPlans(await loadPlans()), []);
+  const load = useCallback(async () => {
+    const [p, types] = await Promise.all([loadPlans(), loadFitnessTypes()]);
+    setPlans(p);
+    setFitnessTypes(types);
+  }, []);
   useFocusEffect(load);
 
   const toggleEnabled = async (plan) => { await updatePlan(plan.id, { enabled: !plan.enabled }); load(); };
@@ -41,7 +47,7 @@ export default function PlansScreen({ navigation }) {
   };
 
   const renderPlan = ({ item }) => {
-    const tc = TYPE_COLORS[item.type] ?? TYPE_COLORS['其他'];
+    const tc = getTypeColor(item.type, fitnessTypes);
     const rc = REPEAT_COLORS[item.repeat] ?? REPEAT_COLORS.daily;
     return (
       <View style={[styles.card, !item.enabled && styles.cardDisabled]}>
@@ -78,7 +84,7 @@ export default function PlansScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={Colors.white} />
+      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
 
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
@@ -119,7 +125,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.bg },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 16, paddingVertical: 12,
+    paddingHorizontal: 16, paddingTop: (StatusBar.currentHeight ?? 0) + 12, paddingBottom: 12,
     backgroundColor: Colors.white, borderBottomWidth: 1, borderBottomColor: Colors.border,
   },
   backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
